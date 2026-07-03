@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>قمر الزمان · علم المثلثات الكروية</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000005; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; color:#fff; }
+  canvas#cosmos { position:fixed; inset:0; display:block; }
+
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:2;
+    background:radial-gradient(ellipse at center, transparent 58%, rgba(10,5,30,0.35) 100%); }
+
+  /* ---------- loading ---------- */
+  #loading { position:fixed; inset:0; background:#000004; z-index:100; display:flex;
+    flex-direction:column; align-items:center; justify-content:center; gap:28px;
+    transition:opacity 1.4s ease; }
+  #loading.done { opacity:0; pointer-events:none; }
+  .load-earth { width:110px; height:110px; border-radius:50%;
+    border:1px solid rgba(100,180,255,0.35);
+    box-shadow: inset -18px -8px 40px rgba(20,60,140,0.5), 0 0 60px rgba(60,120,255,0.12);
+    position:relative; animation:spin 7s linear infinite; }
+  .load-earth::before { content:''; position:absolute; inset:14px; border-radius:50%;
+    border:1px dashed rgba(100,180,255,0.25); }
+  .load-earth::after { content:'✦'; position:absolute; top:-26px; right:-22px;
+    color:#FFB6D9; font-size:20px; text-shadow:0 0 14px #FF69B4; animation:pulseStar 2s ease-in-out infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes pulseStar { 0%,100%{opacity:.6; transform:scale(1);} 50%{opacity:1; transform:scale(1.25);} }
+  #loading .msg { font-weight:200; letter-spacing:0.35em; font-size:13px; color:rgba(255,255,255,0.75); text-transform:uppercase; }
+  .load-bar { width:240px; height:2px; background:rgba(255,182,217,0.15); border-radius:2px; overflow:hidden; }
+  .load-bar i { display:block; height:100%; width:4%;
+    background:linear-gradient(90deg,#FF8EC8,#FFD700); border-radius:2px; transition:width .4s ease; }
+
+  .glass { background:rgba(5,5,20,0.82); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,182,217,0.28); border-radius:14px; }
+
+  #title { position:fixed; top:18px; left:22px; z-index:10; pointer-events:none; }
+  #title h1 { font-family:Georgia,serif; font-weight:400; font-size:19px; letter-spacing:0.08em;
+    background:linear-gradient(90deg,#FFB6D9,#fff 55%,#9fd8ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #title p { font-size:11px; color:rgba(200,200,255,0.55); margin-top:3px; letter-spacing:0.05em; }
+
+  #hint { position:fixed; top:74px; left:22px; z-index:10; padding:8px 14px;
+    font-size:12px; color:rgba(220,225,255,0.8); max-width:300px; line-height:1.55; transition:opacity .4s; }
+
+  #modes { position:fixed; top:18px; right:18px; z-index:10; padding:8px; display:flex; flex-direction:column; gap:2px; min-width:186px; }
+  #modes button { all:unset; cursor:pointer; padding:9px 14px; border-radius:9px; font-size:13.5px;
+    color:rgba(220,220,245,0.75); border-left:2px solid transparent; transition:all .22s ease; letter-spacing:0.02em; }
+  #modes button:hover { transform:scale(1.02); background:rgba(255,182,217,0.07); text-shadow:0 0 12px rgba(255,150,200,0.5); }
+  #modes button.active { border-left:2px solid #FF8EC8;
+    background:linear-gradient(90deg,rgba(255,142,200,0.14),transparent); }
+  #modes button.active span { background:linear-gradient(90deg,#FF9ECE,#FFD98A);
+    -webkit-background-clip:text; background-clip:text; color:transparent; font-weight:600; }
+  #modes .sep { height:1px; background:rgba(255,182,217,0.18); margin:5px 8px; }
+  #modes .mini { display:flex; gap:4px; padding:2px 6px 4px; }
+  #modes .mini button { flex:1; text-align:center; font-size:11px; padding:6px 2px; color:rgba(200,205,240,0.6); border-left:none; }
+  #modes .mini button.on { color:#FFCDE4; text-shadow:0 0 10px rgba(255,150,200,0.6); }
+
+  #dataPanel { position:fixed; left:50%; bottom:18px; transform:translateX(-50%) translateY(140%);
+    z-index:10; padding:16px 22px; min-width:320px; max-width:min(94vw,880px);
+    background:rgba(3,3,15,0.88); transition:transform .5s cubic-bezier(.2,.9,.3,1); }
+  #dataPanel.show { transform:translateX(-50%) translateY(0); }
+  #dataPanel h3 { font-family:Georgia,serif; font-weight:400; font-size:13px; letter-spacing:0.15em;
+    text-transform:uppercase; color:rgba(255,182,217,0.85); margin-bottom:10px; }
+  .stats { display:flex; flex-wrap:wrap; gap:8px 26px; }
+  .stat { min-width:110px; }
+  .stat .l { font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:rgba(200,200,255,0.6); margin-bottom:2px; }
+  .stat .v { font-family:'Cascadia Code','Consolas',monospace; font-size:17px; color:#fff; }
+  .stat .v.gold { color:#FFD700; text-shadow:0 0 14px rgba(255,215,0,0.35); }
+  .stat .v.cyan { color:#4DE8FF; text-shadow:0 0 14px rgba(0,220,255,0.3); }
+  .stat .v.orange { color:#FFA34D; text-shadow:0 0 14px rgba(255,150,50,0.3); }
+  .stat .v.pink { color:#FFB6D9; }
+  .stat .v small { font-size:11px; color:rgba(255,255,255,0.5); }
+  .controls-row { display:flex; flex-wrap:wrap; gap:10px 22px; align-items:center; margin-top:13px;
+    padding-top:12px; border-top:1px solid rgba(255,182,217,0.14); }
+  .ctl { display:flex; align-items:center; gap:9px; font-size:12px; color:rgba(200,205,240,0.75); }
+  .pill { all:unset; cursor:pointer; color:#FFB6D9; border:1px solid rgba(255,150,200,0.4);
+    border-radius:16px; padding:5px 14px; font-size:12px; transition:all .2s; }
+  .pill:hover { background:rgba(255,105,180,0.12); }
+  .pill.blue { color:#9fd8ff; border-color:rgba(120,190,255,0.4); }
+  input[type=range] { -webkit-appearance:none; width:150px; height:3px; border-radius:3px;
+    background:linear-gradient(90deg,rgba(255,142,200,0.5),rgba(255,215,0,0.5)); outline:none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+    background:#FFB6D9; box-shadow:0 0 10px rgba(255,140,200,0.8); cursor:pointer; }
+  select { background:rgba(15,15,40,0.9); color:#e8e8ff; border:1px solid rgba(255,182,217,0.3);
+    border-radius:7px; padding:5px 8px; font-size:12.5px; outline:none; cursor:pointer; }
+  .num { font-family:'Consolas',monospace; color:#FFD9EC; min-width:58px; display:inline-block; }
+
+  #ayloolCard { position:fixed; left:50%; top:50%; transform:translate(-50%,-46%) scale(0.92); opacity:0;
+    z-index:20; width:min(340px,88vw); padding:30px 28px 24px; text-align:center; pointer-events:none;
+    background:rgba(8,4,20,0.92); border:1px solid rgba(255,150,200,0.45); border-radius:16px;
+    box-shadow:0 0 80px rgba(255,105,180,0.22), inset 0 0 60px rgba(255,105,180,0.05);
+    backdrop-filter:blur(14px); transition:all .5s cubic-bezier(.2,.9,.3,1.1); }
+  #ayloolCard.show { opacity:1; transform:translate(-50%,-50%) scale(1); pointer-events:auto; }
+  #ayloolCard h2 { font-family:Georgia,serif; font-weight:400; font-size:23px; letter-spacing:0.06em;
+    color:#FFCDE4; text-shadow:0 0 24px rgba(255,105,180,0.7); margin-bottom:6px; }
+  #ayloolCard .sub { font-size:12.5px; color:rgba(230,220,245,0.75); font-style:italic; font-family:Georgia,serif; margin-bottom:16px; }
+  #ayloolCard .rows { display:grid; grid-template-columns:auto auto; gap:7px 16px; justify-content:center;
+    font-size:12.5px; margin-bottom:18px; }
+  #ayloolCard .rows .k { color:rgba(200,200,255,0.55); text-align:right; }
+  #ayloolCard .rows .w { color:#fff; text-align:left; font-family:'Consolas',monospace; }
+  #ayloolCard .btns { display:flex; gap:10px; justify-content:center; }
+  #ayloolCard button { all:unset; cursor:pointer; font-size:12px; padding:7px 16px; border-radius:20px;
+    border:1px solid rgba(255,150,200,0.4); color:#FFCDE4; transition:all .25s; letter-spacing:0.05em; }
+  #ayloolCard button:hover { background:rgba(255,105,180,0.15); box-shadow:0 0 18px rgba(255,105,180,0.3); }
+
+  #quote { position:fixed; bottom:14px; left:22px; z-index:5; pointer-events:none;
+    font-family:Georgia,serif; font-size:11.5px; color:rgba(255,182,217,0.42); letter-spacing:0.04em; }
+
+  #skyInfo { position:fixed; bottom:14px; right:18px; z-index:5; pointer-events:none;
+    font-family:'Consolas',monospace; font-size:10.5px; color:rgba(180,200,255,0.5); letter-spacing:0.05em; text-align:right; line-height:1.7; }
+
+  #miniMap { position:fixed; left:22px; bottom:84px; width:340px; height:212px; z-index:9;
+    display:none; border-radius:12px; }
+
+  @media (max-width:640px) {
+    #modes { min-width:auto; }
+    #modes button { padding:8px 10px; font-size:12px; }
+    #quote, #skyInfo, #miniMap { display:none !important; }
+    #hint { max-width:200px; font-size:11px; }
+    .stats { gap:6px 16px; }
+    .stat .v { font-size:14px; }
+    input[type=range] { width:110px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="load-earth"></div>
+  <div class="msg">Calibrating the cosmos...</div>
+  <div class="load-bar"><i id="loadFill"></i></div>
+</div>
+
+<canvas id="cosmos"></canvas>
+<div id="vignette"></div>
+
+<div id="title">
+  <h1>قمر الزمان · علم المثلثات الكروية</h1>
+  <p>Spherical Trigonometry · The قمر الزمان Cosmos</p>
+</div>
+
+<div id="hint" class="glass"></div>
+
+<div id="modes" class="glass">
+  <button data-mode="qibla" class="active"><span>🕌 Qibla · القبلة</span></button>
+  <button data-mode="triangle"><span>🔺 Triangle · مثلث كروي</span></button>
+  <button data-mode="paths"><span>🌐 Great Circle · دائرة عظمى</span></button>
+  <button data-mode="aylool"><span>🌸 قمر الزمان</span></button>
+  <div class="sep"></div>
+  <div class="mini">
+    <button id="rotBtn" class="on" title="Earth rotation">⏸ spin</button>
+    <button id="glowBtn" class="on" title="Cinematic bloom">✨ glow</button>
+    <button id="gridBtn" class="on" title="Coordinate grid">▦ grid</button>
+  </div>
+</div>
+
+<div id="dataPanel"></div>
+<canvas id="miniMap" class="glass" width="680" height="424"></canvas>
+
+<div id="ayloolCard">
+  <h2>✦ قمر الزمان ✦</h2>
+  <div class="sub">A star named for someone special</div>
+  <div class="rows">
+    <div class="k">Class</div><div class="w">Pink Dwarf</div>
+    <div class="k">Age</div><div class="w">Eternal</div>
+    <div class="k">Constellation</div><div class="w">September Sky</div>
+    <div class="k">Distance from heart</div><div class="w">0 km</div>
+  </div>
+  <div class="btns">
+    <button id="closeCard">close</button>
+  </div>
+</div>
+
+<div id="quote">"أقصر مسافة بين نقطتين على كرة — وبين قلبين في الكون"</div>
+<div id="skyInfo"></div>
+
+<script>
+'use strict';
+/* ================================================================
+   AYLOOL COSMOS v2 — Spherical Trigonometry Visualizer
+   Real NASA Earth · astronomical day/night terminator · GPU stars
+   custom bloom post-pipeline · the star Aylool ✦
+   ================================================================ */
+
+/* surface any startup error on the loading screen instead of hanging */
+window.addEventListener('error', e => {
+  const m = document.querySelector('#loading .msg');
+  if (m) { m.textContent = '⚠ ' + (e.message || 'error'); m.style.letterSpacing = '0.05em'; m.style.color = '#ff9ec0'; }
+});
+if (!window.THREE) {
+  const m = document.querySelector('#loading .msg');
+  if (m) { m.textContent = '⚠ Three.js failed to load — check internet connection'; m.style.color = '#ff9ec0'; }
+  throw new Error('THREE not loaded');
+}
+
+/* ---------------- Spherical mathematics ---------------- */
+const SphericalMath = {
+  toRad: d => d * Math.PI / 180,
+  toDeg: r => r * 180 / Math.PI,
+  clamp1: x => Math.max(-1, Math.min(1, x)),
+
+  toCartesian(lat, lng, r = 1) {
+    const p = this.toRad(lat), l = this.toRad(lng);
+    return new THREE.Vector3(r*Math.cos(p)*Math.cos(l), r*Math.sin(p), r*Math.cos(p)*Math.sin(-l));
+  },
+  toLatLng(v) {
+    const n = v.clone().normalize();
+    return { lat: this.toDeg(Math.asin(this.clamp1(n.y))), lng: this.toDeg(-Math.atan2(n.z, n.x)) };
+  },
+  haversineDistance(lat1, lng1, lat2, lng2) {
+    const R = 6371, dp = this.toRad(lat2-lat1), dl = this.toRad(lng2-lng1);
+    const a = Math.sin(dp/2)**2 + Math.cos(this.toRad(lat1))*Math.cos(this.toRad(lat2))*Math.sin(dl/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  },
+  initialBearing(lat1, lng1, lat2, lng2) {
+    const p1 = this.toRad(lat1), p2 = this.toRad(lat2), dl = this.toRad(lng2-lng1);
+    const y = Math.sin(dl)*Math.cos(p2);
+    const x = Math.cos(p1)*Math.sin(p2) - Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
+    return (this.toDeg(Math.atan2(y, x)) + 360) % 360;
+  },
+  slerpArc(v1, v2, steps = 120) {
+    const w = Math.acos(this.clamp1(v1.dot(v2)));
+    if (w < 1e-6) return [v1.clone(), v2.clone()];
+    const sw = Math.sin(w), pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      pts.push(v1.clone().multiplyScalar(Math.sin((1-t)*w)/sw).addScaledVector(v2, Math.sin(t*w)/sw));
+    }
+    return pts;
+  },
+  slerpPoint(v1, v2, t) {
+    const w = Math.acos(this.clamp1(v1.dot(v2)));
+    if (w < 1e-6) return v1.clone();
+    const sw = Math.sin(w);
+    return v1.clone().multiplyScalar(Math.sin((1-t)*w)/sw).addScaledVector(v2, Math.sin(t*w)/sw);
+  },
+  rhumbPoints(lat1, lng1, lat2, lng2, steps = 140) {
+    let dl = lng2 - lng1;
+    if (dl > 180) lng2 -= 360; else if (dl < -180) lng2 += 360;
+    const psi = lat => Math.log(Math.tan(Math.PI/4 + this.toRad(lat)/2));
+    const y1 = psi(lat1), y2 = psi(lat2), pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const lat = this.toDeg(2*Math.atan(Math.exp(y1 + (y2-y1)*t)) - Math.PI/2);
+      pts.push(this.toCartesian(lat, lng1 + (lng2-lng1)*t));
+    }
+    return pts;
+  },
+  rhumbDistance(lat1, lng1, lat2, lng2) {
+    const R = 6371, p1 = this.toRad(lat1), p2 = this.toRad(lat2);
+    let dl = this.toRad(lng2-lng1);
+    if (dl > Math.PI) dl -= 2*Math.PI; else if (dl < -Math.PI) dl += 2*Math.PI;
+    const dpsi = Math.log(Math.tan(Math.PI/4 + p2/2)/Math.tan(Math.PI/4 + p1/2));
+    const q = Math.abs(dpsi) > 1e-11 ? (p2-p1)/dpsi : Math.cos(p1);
+    return Math.sqrt((p2-p1)**2 + q*q*dl*dl) * R;
+  },
+  rhumbBearing(lat1, lng1, lat2, lng2) {
+    const p1 = this.toRad(lat1), p2 = this.toRad(lat2);
+    let dl = this.toRad(lng2-lng1);
+    if (dl > Math.PI) dl -= 2*Math.PI; else if (dl < -Math.PI) dl += 2*Math.PI;
+    const dpsi = Math.log(Math.tan(Math.PI/4 + p2/2)/Math.tan(Math.PI/4 + p1/2));
+    return (this.toDeg(Math.atan2(dl, dpsi)) + 360) % 360;
+  },
+  vertexAngle(P, Q, R) {
+    const t1 = Q.clone().addScaledVector(P, -P.dot(Q)).normalize();
+    const t2 = R.clone().addScaledVector(P, -P.dot(R)).normalize();
+    return Math.acos(this.clamp1(t1.dot(t2)));
+  },
+  arcAngle(P, Q) { return Math.acos(this.clamp1(P.dot(Q))); },
+  sphericalExcess: (A, B, C) => A + B + C - Math.PI,
+  sphericalCosine: (a, b, C) => Math.acos(Math.cos(a)*Math.cos(b) + Math.sin(a)*Math.sin(b)*Math.cos(C)),
+  sphericalSine: (a, A, b) => Math.asin(Math.sin(b)*Math.sin(A)/Math.sin(a)),
+
+  /* real astronomy — where is the Sun directly overhead right now? */
+  subsolarPoint(date = new Date()) {
+    const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+    const n = (date.getTime() - start) / 86400000;               // day of year
+    const decl = -23.44 * Math.cos(2*Math.PI*(n + 10)/365.25);   // solar declination
+    const B = 2*Math.PI*(n - 81)/364;
+    const eot = 9.87*Math.sin(2*B) - 7.53*Math.cos(B) - 1.5*Math.sin(B); // equation of time (min)
+    const utcH = date.getUTCHours() + date.getUTCMinutes()/60 + date.getUTCSeconds()/3600;
+    let lng = -15 * (utcH - 12 + eot/60);
+    lng = ((lng + 540) % 360) - 180;
+    return { lat: decl, lng };
+  },
+  compass(deg) {
+    const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+    return dirs[Math.round(deg/22.5) % 16];
+  }
+};
+const SM = SphericalMath;
+const EARTH_R = 5.0, KM_R = 6371;
+const isMobile = matchMedia('(pointer:coarse)').matches;
+
+/* ---------------- Renderer / scene / camera ---------------- */
+const canvas = document.getElementById('cosmos');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000004);
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth/window.innerHeight, 0.1, 900);
+const clock = new THREE.Clock();
+
+/* ---------------- Orbit controls (drag / zoom / pan) ---------------- */
+class Orbit {
+  constructor(cam, dom) {
+    this.cam = cam; this.dom = dom;
+    this.target = new THREE.Vector3(1.1, 0.3, -0.9);
+    this.cur = { r: 58, th: 1.35, ph: 1.32 };       // intro: start far away
+    this.tgt = { r: 16.5, th: 0.55, ph: 1.22 };
+    this.panT = this.target.clone();
+    this.k = 0.028;                                  // slow cinematic glide during intro
+    this.drag = null;
+    dom.addEventListener('contextmenu', e => e.preventDefault());
+    dom.addEventListener('pointerdown', e => {
+      this.k = 0.13; // hand control over instantly
+      this.drag = { x: e.clientX, y: e.clientY, btn: e.button };
+      dom.setPointerCapture(e.pointerId);
+    });
+    dom.addEventListener('pointermove', e => {
+      if (!this.drag) return;
+      const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
+      this.drag.x = e.clientX; this.drag.y = e.clientY;
+      if (this.drag.btn === 2) {
+        const s = this.cur.r * 0.0011;
+        const fwd = new THREE.Vector3().subVectors(this.target, this.cam.position).normalize();
+        const right = new THREE.Vector3().crossVectors(fwd, this.cam.up).normalize();
+        const up = new THREE.Vector3().crossVectors(right, fwd);
+        this.panT.addScaledVector(right, -dx*s).addScaledVector(up, dy*s);
+        this.panT.clampLength(0, 14);
+      } else {
+        this.tgt.th -= dx * 0.0052;
+        this.tgt.ph = Math.max(0.06, Math.min(Math.PI-0.06, this.tgt.ph - dy*0.0052));
+      }
+    });
+    const end = () => { this.drag = null; };
+    dom.addEventListener('pointerup', end);
+    dom.addEventListener('pointercancel', end);
+    dom.addEventListener('wheel', e => {
+      e.preventDefault(); this.k = 0.13;
+      this.tgt.r = Math.max(6.6, Math.min(120, this.tgt.r * (1 + Math.sign(e.deltaY)*0.09)));
+    }, { passive: false });
+    dom.addEventListener('touchmove', e => {
+      if (e.touches.length === 2) {
+        e.preventDefault(); this.k = 0.13;
+        const [a, b] = e.touches;
+        const d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+        if (this.lastPinch) this.tgt.r = Math.max(6.6, Math.min(120, this.tgt.r * this.lastPinch / d));
+        this.lastPinch = d;
+      }
+    }, { passive: false });
+    dom.addEventListener('touchend', () => { this.lastPinch = null; }, { passive: true });
+  }
+  update() {
+    const k = this.k;
+    this.cur.r += (this.tgt.r - this.cur.r) * k;
+    this.cur.th += (this.tgt.th - this.cur.th) * k;
+    this.cur.ph += (this.tgt.ph - this.cur.ph) * k;
+    this.target.lerp(this.panT, k);
+    const { r, th, ph } = this.cur;
+    this.cam.position.set(
+      this.target.x + r*Math.sin(ph)*Math.cos(th),
+      this.target.y + r*Math.cos(ph),
+      this.target.z + r*Math.sin(ph)*Math.sin(th));
+    this.cam.lookAt(this.target);
+  }
+}
+const controls = new Orbit(camera, canvas);
+
+/* ---------------- Procedural texture helpers ---------------- */
+function radialTexture(stops) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64,64,0, 64,64,64);
+  stops.forEach(([o, col]) => grad.addColorStop(o, col));
+  g.fillStyle = grad; g.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+function flareTexture(rays = 2) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.globalCompositeOperation = 'lighter';
+  const core = g.createRadialGradient(128,128,0,128,128,60);
+  core.addColorStop(0,'rgba(255,235,245,0.9)'); core.addColorStop(1,'rgba(255,120,190,0)');
+  g.fillStyle = core; g.fillRect(0,0,256,256);
+  for (let i = 0; i < rays; i++) {
+    g.save(); g.translate(128,128); g.rotate(i*Math.PI/rays);
+    const ray = g.createLinearGradient(-128,0,128,0);
+    ray.addColorStop(0,'rgba(255,150,205,0)'); ray.addColorStop(0.5,'rgba(255,220,240,0.85)'); ray.addColorStop(1,'rgba(255,150,205,0)');
+    g.fillStyle = ray; g.fillRect(-128,-2.1,256,4.2);
+    g.restore();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function textSprite(text, opt = {}) {
+  const size = opt.px || 30, pad = 22;
+  const meas = document.createElement('canvas').getContext('2d');
+  meas.font = `${opt.italic ? 'italic ' : ''}${size}px ${opt.font || 'Georgia, serif'}`;
+  const w = Math.ceil(meas.measureText(text).width) + pad*2;
+  const c = document.createElement('canvas'); c.width = w; c.height = size + pad*2;
+  const g = c.getContext('2d');
+  g.font = meas.font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = opt.shadow || 'rgba(0,0,10,0.95)'; g.shadowBlur = opt.blur || 8;
+  g.fillStyle = opt.color || '#ffffff';
+  g.fillText(text, w/2, c.height/2 + 1);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const h = opt.height || 0.55;
+  sp.scale.set(h * w / c.height, h, 1);
+  return sp;
+}
+/* layered value noise via canvas upscaling (smoothing does the interpolation) */
+function noiseCanvas(W, H, octaves) {
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const g = out.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0,0,W,H);
+  g.globalCompositeOperation = 'overlay';
+  let amp = 1;
+  for (const cells of octaves) {
+    const t = document.createElement('canvas'); t.width = cells*2; t.height = cells;
+    const tg = t.getContext('2d');
+    const img = tg.createImageData(cells*2, cells);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.floor(Math.random()*256);
+      img.data[i] = img.data[i+1] = img.data[i+2] = v; img.data[i+3] = 255;
+    }
+    tg.putImageData(img, 0, 0);
+    g.globalAlpha = amp * 0.55;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(t, 0, 0, W, H);
+    amp *= 0.55;
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  return out;
+}
+/* fallback planet textures (used until / unless NASA imagery loads) */
+function procEarthDay() {
+  const W = 1024, H = 512;
+  const noise = noiseCanvas(W, H, [6, 12, 24, 48, 96]).getContext('2d').getImageData(0,0,W,H).data;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const lat = 90 - y/H*180, polar = Math.abs(lat)/90;
+    for (let x = 0; x < W; x++) {
+      const i = (y*W + x)*4, n = noise[i]/255;
+      let r, gg, b;
+      if (n > 0.585) { // land
+        const h = (n-0.585)/0.415;
+        r = 60 + h*90; gg = 82 + h*70; b = 42 + h*40;
+        if (polar > 0.78) { r = gg = b = 225; }
+      } else { // ocean
+        const d = n/0.585;
+        r = 8 + d*14; gg = 26 + d*30; b = 60 + d*60;
+        if (polar > 0.87) { r = 215; gg = 225; b = 235; }
+      }
+      img.data[i] = r; img.data[i+1] = gg; img.data[i+2] = b; img.data[i+3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; return t;
+}
+function procEarthNight() {
+  const W = 1024, H = 512;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#010208'; g.fillRect(0,0,W,H);
+  for (let i = 0; i < 2600; i++) {
+    const y = H/2 + (Math.random()+Math.random()+Math.random()-1.5)/1.5 * H*0.36;
+    const x = Math.random()*W;
+    g.fillStyle = `rgba(255,${185+Math.random()*50|0},120,${0.25+Math.random()*0.5})`;
+    g.fillRect(x, y, Math.random()<0.12 ? 2 : 1, 1);
+  }
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; return t;
+}
+function procGray(v) {
+  const c = document.createElement('canvas'); c.width = c.height = 4;
+  const g = c.getContext('2d');
+  g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0,0,4,4);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; return t;
+}
+function procClouds() {
+  const W = 1024, H = 512;
+  const noise = noiseCanvas(W, H, [5, 10, 20, 40, 80]).getContext('2d').getImageData(0,0,W,H).data;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const img = g.createImageData(W, H);
+  for (let i = 0; i < W*H*4; i += 4) {
+    const n = noise[i]/255;
+    const a = n > 0.56 ? Math.min(1, (n-0.56)*4.2) : 0;
+    img.data[i] = img.data[i+1] = img.data[i+2] = 255;
+    img.data[i+3] = a*235;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter; return t;
+}
+function procMoon() {
+  const W = 512, H = 256;
+  const noise = noiseCanvas(W, H, [8, 16, 32, 64]).getContext('2d').getImageData(0,0,W,H).data;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const img = g.createImageData(W, H);
+  for (let i = 0; i < W*H*4; i += 4) {
+    const v = 110 + (noise[i]/255 - 0.5)*130;
+    img.data[i] = v; img.data[i+1] = v; img.data[i+2] = v*0.97; img.data[i+3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  // craters
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random()*W, y = Math.random()*H, r = 2 + Math.random()*9;
+    g.fillStyle = 'rgba(35,35,40,0.35)';
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.fillStyle = 'rgba(200,200,205,0.22)';
+    g.beginPath(); g.arc(x - r*0.25, y - r*0.25, r*0.62, 0, 7); g.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function milkyWayTexture() {
+  const W = 2048, H = 1024;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#010104'; g.fillRect(0,0,W,H);
+  const bandY = x => H*0.5 + Math.sin(x/W*Math.PI*2)*H*0.07;
+  // galactic haze
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random()*W, y = bandY(x) + (Math.random()-0.5)*H*0.13;
+    const r = 60 + Math.random()*180;
+    const hues = ['120,110,190','90,80,170','160,120,200','70,90,180','190,140,190'];
+    const grad = g.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0, `rgba(${hues[i%hues.length]},0.055)`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(x-r, y-r, r*2, r*2);
+  }
+  // stars — dense along band, sparse elsewhere
+  for (let i = 0; i < 15000; i++) {
+    const inBand = Math.random() < 0.72;
+    const x = Math.random()*W;
+    const y = inBand
+      ? bandY(x) + (Math.random()+Math.random()+Math.random()+Math.random()-2)/2 * H*0.14
+      : Math.random()*H;
+    const b = 0.25 + Math.random()*0.75;
+    const warm = Math.random() < 0.18;
+    g.fillStyle = warm ? `rgba(255,225,190,${b})` : `rgba(${205+Math.random()*50|0},${215+Math.random()*40|0},255,${b})`;
+    const s = Math.random() < 0.04 ? 2 : 1;
+    g.fillRect(x, y, s, s);
+  }
+  // dust lanes
+  g.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < 26; i++) {
+    const x = Math.random()*W, y = bandY(x) + (Math.random()-0.5)*H*0.05;
+    const r = 40 + Math.random()*110;
+    const grad = g.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0, 'rgba(120,110,130,1)');
+    grad.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = grad;
+    g.fillRect(x-r, y-r, r*2, r*2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+/* ---------------- Lights ---------------- */
+scene.add(new THREE.AmbientLight(0x28304e, 0.75));
+const dirSun = new THREE.DirectionalLight(0xfff3e0, 1.15);
+scene.add(dirSun);
+
+/* ---------------- Real sun direction (astronomy) ---------------- */
+const sub0 = SM.subsolarPoint();
+const sunLocal = SM.toCartesian(sub0.lat, sub0.lng);   // in Earth-fixed frame
+const sunWorld = sunLocal.clone();                     // updated each frame with rotation
+
+/* ---------------- Sky: milky way + GPU stars + nebulae + shooting stars ---------------- */
+scene.add((() => {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(600, 48, 32),
+    new THREE.MeshBasicMaterial({ map: milkyWayTexture(), side: THREE.BackSide, depthWrite: false }));
+  m.rotation.z = 0.42; m.rotation.x = 0.1;
+  return m;
+})());
+
+const STAR_N = isMobile ? 3000 : 6500;
+const starUniforms = { uTime: { value: 0 }, uScale: { value: window.innerHeight * 0.5 } };
+(function buildStars() {
+  const pos = new Float32Array(STAR_N*3), col = new Float32Array(STAR_N*3);
+  const aSize = new Float32Array(STAR_N), aPhase = new Float32Array(STAR_N), aSpeed = new Float32Array(STAR_N);
+  for (let i = 0; i < STAR_N; i++) {
+    const u = Math.random()*2 - 1, a = Math.random()*Math.PI*2, s = Math.sqrt(1 - u*u);
+    const r = 130 + Math.random()*300;
+    pos.set([r*s*Math.cos(a), r*u, r*s*Math.sin(a)], i*3);
+    const b = 0.6 + Math.random()*0.4, blue = Math.random()*0.16, warm = Math.random() < 0.14 ? 0.12 : 0;
+    col.set([b - blue*0.5 + warm, b - blue*0.2 + warm*0.5, b + blue - warm*0.5], i*3);
+    aSize[i] = (Math.random()**3) * 2.4 + 0.4;
+    aPhase[i] = Math.random()*Math.PI*2;
+    aSpeed[i] = Math.random() < 0.35 ? 0.7 + Math.random()*2.6 : 0; // ~⅓ of stars twinkle
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
+  geo.setAttribute('aSpeed', new THREE.BufferAttribute(aSpeed, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: starUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute float aSize; attribute float aPhase; attribute float aSpeed;
+      varying vec3 vColor; varying float vTw;
+      uniform float uTime; uniform float uScale;
+      void main() {
+        vColor = color;
+        vTw = aSpeed > 0.0 ? 0.55 + 0.45*sin(uTime*aSpeed + aPhase) : 1.0;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * uScale * 1.7 / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vColor; varying float vTw;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        float a = smoothstep(0.5, 0.08, d);
+        gl_FragColor = vec4(vColor * vTw, a * vTw);
+      }`,
+    vertexColors: true });
+  scene.add(new THREE.Points(geo, mat));
+})();
+
+// nebula sprites (parallax layer)
+for (const [col, p, s, op] of [
+  [0x4b2a8a, [-70, 30, -110], 110, 0.05], [0x241a6e, [85, -35, -130], 140, 0.05],
+  [0x6e2a6e, [50, 65, -95], 85, 0.045], [0x1a2a7e, [-55, -60, 95], 120, 0.04]]) {
+  const hex = '#' + col.toString(16).padStart(6, '0');
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture([[0, hex+'cc'], [0.5, hex+'44'], [1, hex+'00']]),
+    transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sp.position.set(...p); sp.scale.set(s, s, 1);
+  scene.add(sp);
+}
+
+// shooting stars
+const meteors = [];
+(function buildMeteors() {
+  for (let i = 0; i < 5; i++) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const mat = new THREE.LineBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0 });
+    const line = new THREE.Line(geo, mat);
+    scene.add(line);
+    meteors.push({ line, life: -Math.random()*8, dur: 0, p0: new THREE.Vector3(), dir: new THREE.Vector3() });
+  }
+})();
+function respawnMeteor(m) {
+  const u = Math.random()*2 - 1, a = Math.random()*Math.PI*2, s = Math.sqrt(1 - u*u);
+  m.p0.set(s*Math.cos(a), u, s*Math.sin(a)).multiplyScalar(170 + Math.random()*120);
+  m.dir.set(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).normalize().multiplyScalar(55 + Math.random()*50);
+  m.dur = 0.9 + Math.random()*0.9;
+  m.life = 0;
+  m.next = 3 + Math.random()*8;
+}
+
+/* ---------------- Visible Sun ---------------- */
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: radialTexture([[0,'rgba(255,250,235,1)'],[0.18,'rgba(255,235,190,0.85)'],[0.5,'rgba(255,200,130,0.22)'],[1,'rgba(255,180,90,0)']]),
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+sunSprite.scale.set(90, 90, 1);
+scene.add(sunSprite);
+const sunFlare = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: flareTexture(3), color: 0xfff0d0, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+sunFlare.scale.set(150, 150, 1);
+scene.add(sunFlare);
+
+/* ---------------- Moon ---------------- */
+const moon = new THREE.Mesh(new THREE.SphereGeometry(0.95, 48, 32),
+  new THREE.MeshLambertMaterial({ map: procMoon() }));
+scene.add(moon);
+let moonAngle = Math.random()*Math.PI*2;
+
+/* ---------------- EARTH — custom day/night shader ---------------- */
+const earthGroup = new THREE.Group();
+scene.add(earthGroup);
+let autoRotate = true;
+
+const texDay = procEarthDay(), texNight = procEarthNight();
+const texTopo = procGray(128), texWater = procGray(90);
+const globeUniforms = {
+  uDay:   { value: texDay },
+  uNight: { value: texNight },
+  uTopo:  { value: texTopo },
+  uWater: { value: texWater },
+  uSunDir:    { value: sunWorld.clone() },
+  uAyloolDir: { value: new THREE.Vector3(1,0,0) },
+};
+const globeMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(EARTH_R, 128, 96),
+  new THREE.ShaderMaterial({
+    uniforms: globeUniforms,
+    vertexShader: `
+      varying vec3 vN; varying vec3 vWorld; varying vec3 vObj;
+      void main() {
+        vObj = normalize(position);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uDay; uniform sampler2D uNight; uniform sampler2D uTopo; uniform sampler2D uWater;
+      uniform vec3 uSunDir; uniform vec3 uAyloolDir;
+      varying vec3 vN; varying vec3 vWorld; varying vec3 vObj;
+      const float PI = 3.14159265359;
+      void main() {
+        /* uv from object-space position — guaranteed aligned with the lat/lng math */
+        float lam = atan(-vObj.z, vObj.x);
+        float phi = asin(clamp(vObj.y, -1.0, 1.0));
+        vec2 uv = vec2((lam + PI) / (2.0*PI), (phi + PI*0.5) / PI);
+
+        vec3 N = normalize(vN);
+        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 S = normalize(uSunDir);
+        float sd = dot(N, S);
+        float dayAmt = smoothstep(-0.14, 0.14, sd);
+
+        vec3 day = texture2D(uDay, uv).rgb;
+        float topo = texture2D(uTopo, uv).r;
+        day *= 0.82 + 0.36*topo;
+        vec3 night = texture2D(uNight, uv).rgb;
+
+        vec3 col = mix(night*vec3(1.5,1.3,1.05) + day*0.028 + vec3(0.012,0.02,0.045),
+                       day * (0.18 + 1.1*clamp(sd, 0.0, 1.0)),
+                       dayAmt);
+
+        /* golden sun glint on the oceans */
+        float water = texture2D(uWater, uv).r;
+        vec3 H = normalize(S + V);
+        float spec = pow(max(dot(N, H), 0.0), 48.0) * water * clamp(sd, 0.0, 1.0);
+        col += vec3(1.0, 0.88, 0.65) * spec * 0.75;
+
+        /* Aylool's rose light kisses one side of the world */
+        vec3 A = normalize(uAyloolDir);
+        col += vec3(1.0, 0.42, 0.68) * pow(max(dot(N, A), 0.0), 2.0) * 0.10;
+
+        /* fresnel atmosphere rim */
+        float fr = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        col += vec3(0.28, 0.5, 1.0) * fr * (0.30 + 0.30*dayAmt);
+
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  }));
+globeMesh.name = 'globe';
+earthGroup.add(globeMesh);
+
+// cloud layer (independent slow drift)
+const cloudMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(EARTH_R*1.012, 96, 64),
+  new THREE.MeshLambertMaterial({ map: procClouds(), transparent: true, opacity: 0.62, depthWrite: false }));
+earthGroup.add(cloudMesh);
+
+// graticule (toggleable)
+const graticule = (() => {
+  const segs = [];
+  const push = (a, b) => segs.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  for (let lng = 0; lng < 360; lng += 15)
+    for (let lat = -90; lat < 90; lat += 3)
+      push(SM.toCartesian(lat, lng, EARTH_R+0.012), SM.toCartesian(lat+3, lng, EARTH_R+0.012));
+  for (let lat = -75; lat <= 75; lat += 15) {
+    if (lat === 0) continue;
+    for (let lng = 0; lng < 360; lng += 3)
+      push(SM.toCartesian(lat, lng, EARTH_R+0.012), SM.toCartesian(lat, lng+3, EARTH_R+0.012));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+  const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x64c8ff, transparent: true, opacity: 0.13 }));
+  l.visible = true;
+  earthGroup.add(l);
+  return l;
+})();
+
+// equator ring + poles
+(() => {
+  const eq = [];
+  for (let lng = 0; lng <= 360; lng += 2) { const v = SM.toCartesian(0, lng, EARTH_R+0.015); eq.push(v.x, v.y, v.z); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(eq), 3));
+  earthGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x00ffc8, transparent: true, opacity: 0.22 })));
+  const mkPole = (y, col) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), new THREE.MeshBasicMaterial({ color: col }));
+    m.position.set(0, y, 0); earthGroup.add(m);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: radialTexture([[0,'rgba(255,255,255,0.8)'],[1,'rgba(150,220,255,0)']]),
+      transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.position.copy(m.position); glow.scale.set(0.5, 0.5, 1); earthGroup.add(glow);
+  };
+  mkPole(EARTH_R+0.03, 0xffffff);
+  mkPole(-EARTH_R-0.03, 0xbfeaff);
+})();
+
+// atmosphere shells
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R*1.035, 64, 48),
+  new THREE.MeshBasicMaterial({ color: 0x4d9aff, transparent: true, opacity: 0.045, depthWrite: false })));
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R*1.09, 64, 48),
+  new THREE.MeshBasicMaterial({ color: 0x4d8aff, transparent: true, opacity: 0.08,
+    depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending })));
+
+/* ---------------- Instruments — the Earth as a graduated measuring device ---------------- */
+function eastAt(P)  { return new THREE.Vector3(0,1,0).cross(P).normalize(); }
+function northAt(P) { return P.clone().cross(eastAt(P)).normalize(); }
+const instruments = new THREE.Group();
+earthGroup.add(instruments);
+const permLabels = [];
+(function buildInstruments() {
+  const alt = EARTH_R + 0.02;
+  const segs = [];
+  const tick = (P, dir, a1, a2) => {
+    const p1 = P.clone().multiplyScalar(Math.cos(a1)).addScaledVector(dir, Math.sin(a1)).multiplyScalar(alt);
+    const p2 = P.clone().multiplyScalar(Math.cos(a2)).addScaledVector(dir, Math.sin(a2)).multiplyScalar(alt);
+    segs.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+  };
+  // graduated equator — tick marks every 5°, longer every 15°/30° (theodolite dial)
+  for (let lng = 0; lng < 360; lng += 5) {
+    const P = SM.toCartesian(0, lng);
+    const a = lng % 30 === 0 ? 0.030 : lng % 15 === 0 ? 0.020 : 0.011;
+    tick(P, northAt(P), -a, a);
+  }
+  // graduated prime meridian (Greenwich)
+  for (let lat = -85; lat <= 85; lat += 5) {
+    if (lat === 0) continue;
+    const P = SM.toCartesian(lat, 0);
+    const a = lat % 30 === 0 ? 0.030 : lat % 15 === 0 ? 0.020 : 0.011;
+    tick(P, eastAt(P), -a, a);
+  }
+  // the meridian line itself
+  for (let lat = -90; lat < 90; lat += 3) {
+    const a = SM.toCartesian(lat, 0, alt), b = SM.toCartesian(lat + 3, 0, alt);
+    segs.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+  instruments.add(new THREE.LineSegments(geo,
+    new THREE.LineBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.5 })));
+  // longitude numerals every 30°
+  for (let lng = -150; lng <= 180; lng += 30) {
+    const txt = lng === 0 ? '0°' : lng === 180 ? '180°' : `${Math.abs(lng)}°${lng > 0 ? 'E' : 'W'}`;
+    const sp = textSprite(txt, { px: 20, font: '"Consolas", monospace', height: 0.19, color: '#9fe8ff' });
+    sp.position.copy(SM.toCartesian(3.4, lng, alt + 0.08));
+    instruments.add(sp);
+    permLabels.push(sp);
+  }
+  // latitude numerals along Greenwich
+  for (const lat of [-60, -30, 30, 60]) {
+    const sp = textSprite(`${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`, { px: 20, font: '"Consolas", monospace', height: 0.19, color: '#a8ffe0' });
+    sp.position.copy(SM.toCartesian(lat, 3.6, alt + 0.08));
+    instruments.add(sp);
+    permLabels.push(sp);
+  }
+  // tropics & polar circles at their true astronomical latitudes — dashed
+  for (const [lat, col] of [[23.44, 0xffcf70], [-23.44, 0xffcf70], [66.56, 0xa0e8ff], [-66.56, 0xa0e8ff]]) {
+    const pts = [];
+    for (let lng = 0; lng <= 360; lng += 2) { const v = SM.toCartesian(lat, lng, alt); pts.push(v.x, v.y, v.z); }
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+    const l = new THREE.Line(g2, new THREE.LineDashedMaterial({
+      color: col, transparent: true, opacity: 0.38, dashSize: 0.14, gapSize: 0.1 }));
+    l.computeLineDistances();
+    instruments.add(l);
+    const sp = textSprite(`${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`,
+      { px: 18, font: '"Consolas", monospace', height: 0.17, color: '#' + col.toString(16).padStart(6, '0') });
+    sp.position.copy(SM.toCartesian(lat + 1.9, -25, alt + 0.06));
+    instruments.add(sp);
+    permLabels.push(sp);
+  }
+  // rotation axis rod with N/S
+  instruments.add(new THREE.Mesh(
+    new THREE.CylinderGeometry(0.014, 0.014, EARTH_R*2 + 2.4, 8),
+    new THREE.MeshBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.38 })));
+  for (const [txt, y, col] of [['N', EARTH_R + 1.45, '#ffffff'], ['S', -EARTH_R - 1.45, '#bfeaff']]) {
+    const sp = textSprite(txt, { px: 26, font: 'Georgia, serif', height: 0.3, color: col });
+    sp.position.set(0, y, 0);
+    instruments.add(sp);
+    permLabels.push(sp);
+  }
+})();
+
+/* ---------------- NASA imagery (async, graceful fallback) ---------------- */
+const loadFill = document.getElementById('loadFill');
+(function loadRealTextures() {
+  const base = 'https://unpkg.com/three-globe@2.31.0/example/img/';
+  const jobs = [
+    [base + 'earth-blue-marble.jpg', 'uDay'],
+    [base + 'earth-night.jpg', 'uNight'],
+    [base + 'earth-topology.png', 'uTopo'],
+    [base + 'earth-water.png', 'uWater'],
+  ];
+  let done = 0;
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin('anonymous');
+  const tick = () => { done++; if (loadFill) loadFill.style.width = (8 + done/(jobs.length+1)*92) + '%'; };
+  for (const [url, uni] of jobs) {
+    loader.load(url, tex => {
+      tex.minFilter = THREE.LinearFilter;   // no mipmaps → no seam artifact at the date line
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      globeUniforms[uni].value = tex;
+      tick();
+    }, undefined, tick /* keep procedural fallback silently */);
+  }
+  loader.load('https://raw.githubusercontent.com/turban/webgl-earth/master/images/fair_clouds_4k.png',
+    tex => { cloudMesh.material.map = tex; cloudMesh.material.needsUpdate = true; tick(); },
+    undefined, tick);
+})();
+
+/* ---------------- AYLOOL ✦ ---------------- */
+const aylool = new THREE.Group();
+const AYLOOL_BASE = new THREE.Vector3(19, 8.5, -13);
+aylool.position.copy(AYLOOL_BASE);
+scene.add(aylool);
+let coronaMesh, flareSprite, ayloolLabel, ayloolHit, sparkGeo;
+const SPARK_N = 70, sparkData = [];
+(function buildAylool() {
+  aylool.add(new THREE.Mesh(new THREE.SphereGeometry(0.45, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xFFD3E8 })));
+  aylool.add(new THREE.Mesh(new THREE.SphereGeometry(0.68, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xFF8EC8, transparent: true, opacity: 0.4,
+      depthWrite: false, blending: THREE.AdditiveBlending })));
+  coronaMesh = new THREE.Mesh(new THREE.SphereGeometry(1.05, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xFF69B4, transparent: true, opacity: 0.15,
+      depthWrite: false, blending: THREE.AdditiveBlending }));
+  aylool.add(coronaMesh);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture([[0,'rgba(255,195,225,0.95)'],[0.35,'rgba(255,120,190,0.35)'],[1,'rgba(255,105,180,0)']]),
+    transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.set(6, 6, 1);
+  aylool.add(halo);
+  flareSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: flareTexture(2), transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+  flareSprite.scale.set(9.5, 9.5, 1);
+  aylool.add(flareSprite);
+  aylool.add(new THREE.PointLight(0xFF6EB4, 1.0, 30));
+  ayloolLabel = textSprite('✦ قمر الزمان ✦', { px: 36, color: '#ffffff', shadow: 'rgba(255,105,180,0.95)', blur: 14, height: 0.9 });
+  ayloolLabel.position.set(0, 1.85, 0);
+  aylool.add(ayloolLabel);
+  ayloolHit = new THREE.Mesh(new THREE.SphereGeometry(2.0, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  aylool.add(ayloolHit);
+  // orbiting sparkles
+  const pos = new Float32Array(SPARK_N*3);
+  for (let i = 0; i < SPARK_N; i++) {
+    sparkData.push({ r: 1.15 + Math.random()*1.5, a: Math.random()*Math.PI*2,
+      incl: Math.random()*Math.PI, sp: 0.15 + Math.random()*0.5 });
+  }
+  sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+    color: 0xFFC4E0, size: 0.075, transparent: true, opacity: 0.85,
+    depthWrite: false, blending: THREE.AdditiveBlending }));
+  aylool.add(sparks);
+})();
+
+// particle trail (Aylool mode)
+const TRAIL_N = 150;
+const trailPos = new Float32Array(TRAIL_N*3), trailCol = new Float32Array(TRAIL_N*3);
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
+  size: 0.14, vertexColors: true, transparent: true, opacity: 0.9,
+  depthWrite: false, blending: THREE.AdditiveBlending }));
+trail.visible = false;
+scene.add(trail);
+let trailInit = false;
+
+/* ---------------- Overlay group (rotates with the Earth) ---------------- */
+const overlay = new THREE.Group();
+earthGroup.add(overlay);
+let travelers = [], fadeLabels = [];
+const ALT = { arc: EARTH_R+0.10, fill: EARTH_R+0.085, sector: EARTH_R+0.115, marker: EARTH_R+0.09, label: EARTH_R+0.62 };
+
+function disposeObj(o) {
+  o.traverse(ch => {
+    if (ch.geometry) ch.geometry.dispose();
+    if (ch.material) (Array.isArray(ch.material) ? ch.material : [ch.material]).forEach(m => {
+      if (m.map) m.map.dispose(); m.dispose();
+    });
+  });
+}
+function clearOverlay() {
+  while (overlay.children.length) {
+    const c = overlay.children.pop();
+    overlay.remove(c); disposeObj(c);
+  }
+  travelers = []; fadeLabels = [];
+}
+function addArcTube(v1, v2, color, opt = {}) {
+  const alt = opt.alt || ALT.arc;
+  const pts = SM.slerpArc(v1, v2, opt.steps || 110).map(p => p.multiplyScalar(alt));
+  if (pts.length < 3) return null;
+  const curve = new THREE.CatmullRomCurve3(pts);
+  overlay.add(new THREE.Mesh(
+    new THREE.TubeGeometry(curve, pts.length-1, opt.radius || 0.034, 8, false),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opt.opacity || 0.95 })));
+  if (opt.glow !== false) {
+    overlay.add(new THREE.Mesh(
+      new THREE.TubeGeometry(curve, pts.length-1, (opt.radius || 0.034)*2.6, 8, false),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.13,
+        depthWrite: false, blending: THREE.AdditiveBlending })));
+  }
+  return pts;
+}
+function addArcLine(v1, v2, color, opacity = 0.5) {
+  const pts = SM.slerpArc(v1, v2, 90).map(p => p.multiplyScalar(ALT.arc - 0.01));
+  const arr = new Float32Array(pts.length*3);
+  pts.forEach((p, i) => arr.set([p.x, p.y, p.z], i*3));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  overlay.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
+}
+function addTraveler(pts, color, period = 6, phase = 0, size = 0.07, liveTotal = 0) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 10), new THREE.MeshBasicMaterial({ color }));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture([[0,'rgba(255,255,255,0.9)'],[1,'rgba(255,255,255,0)']]),
+    color, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.scale.set(0.55, 0.55, 1);
+  m.add(glow);
+  overlay.add(m);
+  const tr = { pts, mesh: m, period, phase };
+  if (liveTotal > 0) {
+    tr.liveTotal = liveTotal;
+    tr.live = makeLiveSprite();
+    m.add(tr.live.sp);
+  }
+  travelers.push(tr);
+}
+function addMarker(lat, lng, color, labelText, opt = {}) {
+  const v = SM.toCartesian(lat, lng, ALT.marker);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(opt.size || 0.1, 14, 12), new THREE.MeshBasicMaterial({ color }));
+  m.position.copy(v);
+  overlay.add(m);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture([[0,'rgba(255,255,255,0.85)'],[1,'rgba(255,255,255,0)']]),
+    color, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.position.copy(v); glow.scale.set(0.65, 0.65, 1);
+  overlay.add(glow);
+  if (labelText) {
+    const sp = textSprite(labelText, { px: 26, font: '"Segoe UI", sans-serif', height: opt.labelH || 0.42, color: opt.labelColor || '#ffffff' });
+    sp.position.copy(v.clone().normalize().multiplyScalar(ALT.label));
+    overlay.add(sp);
+    fadeLabels.push(sp);
+  }
+  return v.normalize();
+}
+/* live-updating numeric sprite (km counter on the traveling dot) */
+function makeLiveSprite() {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 52;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(0.42 * 192/52, 0.42, 1);
+  sp.position.set(0, 0.34, 0);
+  return { sp, g, c, tex, last: '' };
+}
+function updateLiveSprite(L, text) {
+  if (text === L.last) return;
+  L.last = text;
+  L.g.clearRect(0, 0, L.c.width, L.c.height);
+  L.g.font = '26px Consolas, monospace';
+  L.g.textAlign = 'center'; L.g.textBaseline = 'middle';
+  L.g.shadowColor = 'rgba(0,0,10,0.9)'; L.g.shadowBlur = 6;
+  L.g.fillStyle = '#FFE9A8';
+  L.g.fillText(text, L.c.width/2, L.c.height/2);
+  L.tex.needsUpdate = true;
+}
+
+/* the FULL great circle — bright where visible, dashed ghost through the planet (hidden-line convention) */
+function addGreatCircleRing(U, M, color) {
+  const nrm = new THREE.Vector3().crossVectors(U, M);
+  if (nrm.lengthSq() < 1e-9) return;
+  nrm.normalize();
+  const e2 = new THREE.Vector3().crossVectors(nrm, U).normalize();
+  const pts = [];
+  for (let a = 0; a <= 360; a += 2) {
+    const r = SM.toRad(a);
+    const p = U.clone().multiplyScalar(Math.cos(r)).addScaledVector(e2, Math.sin(r)).multiplyScalar(ALT.arc - 0.015);
+    pts.push(p.x, p.y, p.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+  overlay.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.5 })));
+  const ghost = new THREE.Line(geo.clone(), new THREE.LineDashedMaterial({
+    color, transparent: true, opacity: 0.22, dashSize: 0.22, gapSize: 0.15, depthTest: false, depthWrite: false }));
+  ghost.computeLineDistances();
+  ghost.renderOrder = 4;
+  overlay.add(ghost);
+}
+
+/* the plane of the great circle cutting through the center of the Earth,
+   with radius vectors and the central angle σ (distance = R·σ) */
+function addCuttingPlane(U, M, color = 0xFFD700) {
+  const nrm = new THREE.Vector3().crossVectors(U, M);
+  if (nrm.lengthSq() < 1e-9) return;
+  nrm.normalize();
+  const e2 = new THREE.Vector3().crossVectors(nrm, U).normalize();
+  const RP = EARTH_R * 1.26;
+  const pt = (r, aRad) => U.clone().multiplyScalar(Math.cos(aRad)).addScaledVector(e2, Math.sin(aRad)).multiplyScalar(r);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(RP, 96),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.05, side: THREE.DoubleSide,
+      depthWrite: false, depthTest: false }));
+  disc.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm);
+  disc.renderOrder = 2;
+  overlay.add(disc);
+  // polar grid engraved on the plane
+  const segs = [];
+  for (let k = 1; k <= 4; k++) {
+    const r = RP * k / 4;
+    for (let a = 0; a < 360; a += 4) {
+      const p1 = pt(r, SM.toRad(a)), p2 = pt(r, SM.toRad(a + 4));
+      segs.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+    }
+  }
+  for (let a = 0; a < 360; a += 15) {
+    const p1 = pt(RP*0.1, SM.toRad(a)), p2 = pt(RP, SM.toRad(a));
+    segs.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+  }
+  const gGeo = new THREE.BufferGeometry();
+  gGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+  const grid = new THREE.LineSegments(gGeo, new THREE.LineBasicMaterial({
+    color, transparent: true, opacity: 0.12, depthTest: false, depthWrite: false }));
+  grid.renderOrder = 3;
+  overlay.add(grid);
+  // radius vectors from the center
+  const vec = (V, col) => {
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.BufferAttribute(
+      new Float32Array([0, 0, 0, V.x*EARTH_R, V.y*EARTH_R, V.z*EARTH_R]), 3));
+    const l = new THREE.Line(g2, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.65, depthTest: false }));
+    l.renderOrder = 4;
+    overlay.add(l);
+  };
+  vec(U, 0xFFD700); vec(M, 0x66ff99);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false }));
+  core.renderOrder = 4;
+  overlay.add(core);
+  // central angle σ arc + formula
+  const sig = SM.arcAngle(U, M);
+  const arc = [];
+  for (let i = 0; i <= 28; i++) { const p = pt(1.15, sig*i/28); arc.push(p.x, p.y, p.z); }
+  const aGeo = new THREE.BufferGeometry();
+  aGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arc), 3));
+  const aLine = new THREE.Line(aGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthTest: false }));
+  aLine.renderOrder = 4;
+  overlay.add(aLine);
+  const lbl = textSprite(`σ = ${SM.toDeg(sig).toFixed(2)}°  ·  d = R·σ`,
+    { px: 24, font: '"Consolas", monospace', height: 0.34, color: '#fff2cc' });
+  lbl.material.depthTest = false;
+  lbl.renderOrder = 6;
+  lbl.position.copy(pt(1.9, sig/2));
+  overlay.add(lbl);
+}
+
+/* navigational compass dial at the observer — graduated ring, cardinal points,
+   shaded sector from North to the Qibla needle */
+function addCompassDial(Puser, Ptarget, color = 0xFFD700) {
+  const dir = Ptarget.clone().addScaledVector(Puser, -Puser.dot(Ptarget)).normalize();
+  const e = eastAt(Puser), n = northAt(Puser);
+  const alt = ALT.marker + 0.015;
+  const dirOf = aRad => n.clone().multiplyScalar(Math.cos(aRad)).addScaledVector(e, Math.sin(aRad));
+  const onS = (aRad, ang, lift = 0) =>
+    Puser.clone().multiplyScalar(Math.cos(ang)).addScaledVector(dirOf(aRad), Math.sin(ang)).multiplyScalar(alt + lift);
+  const segs = [];
+  for (let a = 0; a < 360; a += 5) {
+    const r = SM.toRad(a);
+    const inner = a % 90 === 0 ? 0.060 : a % 45 === 0 ? 0.067 : 0.074;
+    const p1 = onS(r, inner), p2 = onS(r, 0.082);
+    segs.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+  }
+  for (let a = 0; a < 360; a += 3) {
+    const p1 = onS(SM.toRad(a), 0.082), p2 = onS(SM.toRad(a + 3), 0.082);
+    segs.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+  overlay.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })));
+  [['N', 0, '#ffffff'], ['E', 90, '#9fd8ff'], ['S', 180, '#9fd8ff'], ['W', 270, '#9fd8ff']].forEach(([ch, a, col]) => {
+    const sp = textSprite(ch, { px: 26, font: '"Segoe UI", sans-serif', height: 0.2, color: col });
+    sp.position.copy(onS(SM.toRad(a), 0.104, 0.06));
+    overlay.add(sp);
+    fadeLabels.push(sp);
+  });
+  // shaded bearing sector: North → needle, clockwise through East
+  let brg = Math.atan2(dir.dot(e), dir.dot(n));
+  if (brg < 0) brg += 2*Math.PI;
+  const steps = Math.max(4, Math.round(SM.toDeg(brg)/5));
+  const c0 = Puser.clone().multiplyScalar(alt + 0.004);
+  const fan = [];
+  for (let i = 0; i < steps; i++) {
+    const p1 = onS(brg*i/steps, 0.056, 0.004), p2 = onS(brg*(i+1)/steps, 0.056, 0.004);
+    fan.push(c0.x, c0.y, c0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+  }
+  const fGeo = new THREE.BufferGeometry();
+  fGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fan), 3));
+  overlay.add(new THREE.Mesh(fGeo, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })));
+  // needle
+  const grp = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.52, 8), new THREE.MeshBasicMaterial({ color }));
+  shaft.position.y = 0.26;
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 10), new THREE.MeshBasicMaterial({ color }));
+  head.position.y = 0.62;
+  grp.add(shaft, head);
+  grp.position.copy(Puser.clone().multiplyScalar(alt + 0.04));
+  grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  overlay.add(grp);
+  // bearing value at the rim
+  const sp = textSprite(`${SM.toDeg(brg).toFixed(1)}°`, { px: 24, font: '"Consolas", monospace', height: 0.26, color: '#ffe9a8' });
+  sp.position.copy(onS(brg, 0.135, 0.14));
+  overlay.add(sp);
+  fadeLabels.push(sp);
+}
+
+/* distance ruler engraved along the arc — ticks every 500/1000 km */
+function addRuler(U, M, color = 0xFFD700) {
+  const sig = SM.arcAngle(U, M), D = sig * KM_R;
+  if (D < 900) return;
+  const step = D > 9000 ? 1000 : 500, labelEvery = step * 2;
+  const segs = [];
+  for (let km = step; km < D; km += step) {
+    const p = SM.slerpPoint(U, M, km/D);
+    const T = M.clone().addScaledVector(p, -p.dot(M)).normalize();
+    const X = new THREE.Vector3().crossVectors(p, T).normalize();
+    const a = km % labelEvery === 0 ? 0.017 : 0.009;
+    const q1 = p.clone().multiplyScalar(Math.cos(a)).addScaledVector(X, Math.sin(a)).multiplyScalar(ALT.arc + 0.005);
+    const q2 = p.clone().multiplyScalar(Math.cos(a)).addScaledVector(X, -Math.sin(a)).multiplyScalar(ALT.arc + 0.005);
+    segs.push(q1.x, q1.y, q1.z, q2.x, q2.y, q2.z);
+    if (km % labelEvery === 0) {
+      const sp = textSprite(km.toLocaleString(), { px: 20, font: '"Consolas", monospace', height: 0.17, color: '#ffe9a8' });
+      sp.position.copy(p.clone().multiplyScalar(Math.cos(0.042)).addScaledVector(X, Math.sin(0.042)).multiplyScalar(ALT.arc + 0.1));
+      overlay.add(sp);
+      fadeLabels.push(sp);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+  overlay.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8 })));
+}
+function addAngleSector(P, Q, R, color) {
+  const t1 = Q.clone().addScaledVector(P, -P.dot(Q)).normalize();
+  const t2r = R.clone().addScaledVector(P, -P.dot(R)).normalize();
+  const ang = Math.acos(SM.clamp1(t1.dot(t2r)));
+  const b = t2r.clone().addScaledVector(t1, -t1.dot(t2r)).normalize();
+  const alpha = 0.13, pts = [];
+  const center = P.clone().multiplyScalar(ALT.sector);
+  pts.push(center.x, center.y, center.z);
+  const steps = 22;
+  for (let i = 0; i <= steps; i++) {
+    const s = ang*i/steps;
+    const d = t1.clone().multiplyScalar(Math.cos(s)).addScaledVector(b, Math.sin(s));
+    const p = P.clone().multiplyScalar(Math.cos(alpha)).addScaledVector(d, Math.sin(alpha)).multiplyScalar(ALT.sector);
+    pts.push(p.x, p.y, p.z);
+  }
+  pts.push(center.x, center.y, center.z);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 }));
+  line.userData.pulse = true;
+  overlay.add(line);
+  // floating angle value along the bisector
+  const bis = t1.clone().add(t2r);
+  if (bis.lengthSq() > 1e-6) {
+    bis.normalize();
+    const sp = textSprite(`${SM.toDeg(ang).toFixed(1)}°`,
+      { px: 24, font: '"Consolas", monospace', height: 0.3, color: '#' + color.toString(16).padStart(6, '0') });
+    sp.position.copy(P.clone().multiplyScalar(Math.cos(0.22)).addScaledVector(bis, Math.sin(0.22)).multiplyScalar(ALT.sector + 0.12));
+    overlay.add(sp);
+    fadeLabels.push(sp);
+  }
+}
+function addTriangleFill(A, B, C, color = 0x9b6bff, opacity = 0.16) {
+  const n = 24, verts = [], idx = [], rowStart = [];
+  let count = 0;
+  for (let i = 0; i <= n; i++) {
+    rowStart.push(count);
+    for (let j = 0; j <= n-i; j++) {
+      const p = new THREE.Vector3()
+        .addScaledVector(A, (n-i-j)/n).addScaledVector(B, i/n).addScaledVector(C, j/n)
+        .normalize().multiplyScalar(ALT.fill);
+      verts.push(p.x, p.y, p.z);
+      count++;
+    }
+  }
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n-i; j++) {
+      const a = rowStart[i]+j, b2 = rowStart[i+1]+j, c2 = a+1;
+      idx.push(a, b2, c2);
+      if (j < n-i-1) idx.push(c2, b2, rowStart[i+1]+j+1);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+  geo.setIndex(idx);
+  overlay.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })));
+}
+
+/* ---------------- Cities ---------------- */
+const CITIES = [
+  ['Cairo · القاهرة', 30.0444, 31.2357], ['Mecca · مكة', 21.4225, 39.8262],
+  ['Amman · عمّان', 31.9539, 35.9106], ['Dubai · دبي', 25.2048, 55.2708],
+  ['Jerusalem · القدس', 31.7683, 35.2137], ['Istanbul', 41.0082, 28.9784],
+  ['London', 51.5074, -0.1278], ['Paris', 48.8566, 2.3522],
+  ['Madrid', 40.4168, -3.7038], ['Rome', 41.9028, 12.4964],
+  ['Moscow', 55.7558, 37.6173], ['Reykjavik', 64.1466, -21.9426],
+  ['New York', 40.7128, -74.0060], ['Los Angeles', 34.0522, -118.2437],
+  ['Toronto', 43.6532, -79.3832], ['Anchorage', 61.2181, -149.9003],
+  ['Rio de Janeiro', -22.9068, -43.1729], ['Buenos Aires', -34.6037, -58.3816],
+  ['Cape Town', -33.9249, 18.4241], ['Nairobi', -1.2921, 36.8219],
+  ['Mumbai', 19.0760, 72.8777], ['Singapore', 1.3521, 103.8198],
+  ['Beijing', 39.9042, 116.4074], ['Tokyo', 35.6762, 139.6503],
+  ['Sydney', -33.8688, 151.2093], ['Auckland', -36.8485, 174.7633],
+];
+const MECCA = { lat: 21.4225, lng: 39.8262 };
+
+/* ---------------- UI helpers ---------------- */
+const dataPanel = document.getElementById('dataPanel');
+const hint = document.getElementById('hint');
+const fmt = (x, d = 1) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const stat = (label, value, cls = '') => `<div class="stat"><div class="l">${label}</div><div class="v ${cls}">${value}</div></div>`;
+
+/* ================================================================ MODES */
+const state = {
+  mode: 'qibla',
+  qibla: { lat: 30.0444, lng: 31.2357 },
+  tri: { points: [] },
+  paths: { a: 12, b: 23 },
+};
+
+/* ---------- Mode 1 · Qibla ---------- */
+function buildQibla() {
+  clearOverlay();
+  const { lat, lng } = state.qibla;
+  const U = SM.toCartesian(lat, lng), M = SM.toCartesian(MECCA.lat, MECCA.lng);
+  const NP = new THREE.Vector3(0, 1, 0);
+  addMarker(MECCA.lat, MECCA.lng, 0x66ff99, '🕋 Mecca · مكة', { labelColor: '#aaffcc' });
+  addMarker(lat, lng, 0xFFD700, 'You · موقعك', { labelColor: '#ffe9a8' });
+  const dist = SM.haversineDistance(lat, lng, MECCA.lat, MECCA.lng);
+  if (SM.arcAngle(U, M) > 1e-4) {
+    addGreatCircleRing(U, M, 0xFFD700);
+    addCuttingPlane(U, M, 0xFFD700);
+    const pts = addArcTube(U, M, 0xFFD700, { radius: 0.04 });
+    if (pts) addTraveler(pts, 0xFFA030, 6, 0, 0.08, dist);
+    addRuler(U, M, 0xFFD700);
+    addCompassDial(U, M, 0xFFD700);
+    addArcLine(U, NP, 0xB47CFF, 0.5);
+    addArcLine(M, NP, 0xB47CFF, 0.5);
+    addTriangleFill(U, M, NP, 0x8a5cff, 0.10);
+    addAngleSector(U, M, NP, 0xFFD700);
+    addAngleSector(M, U, NP, 0x66ff99);
+    addAngleSector(NP, U, M, 0xB47CFF);
+  }
+  const brg = SM.initialBearing(lat, lng, MECCA.lat, MECCA.lng);
+  const aU = SM.vertexAngle(U, M, NP), aM = SM.vertexAngle(M, U, NP), aP = SM.vertexAngle(NP, U, M);
+  const exc = SM.sphericalExcess(aU, aM, aP);
+  const box = document.getElementById('qb-stats');
+  if (box) box.innerHTML =
+    stat('Qibla bearing', `${fmt(brg, 2)}° <small>${SM.compass(brg)}</small>`, 'gold') +
+    stat('Distance', `${fmt(dist, 0)} <small>km</small>`, 'gold') +
+    stat('∠ You', `${fmt(SM.toDeg(aU), 2)}°`) +
+    stat('∠ Mecca', `${fmt(SM.toDeg(aM), 2)}°`) +
+    stat('∠ Pole', `${fmt(SM.toDeg(aP), 2)}°`) +
+    stat('Spherical excess', `+${fmt(SM.toDeg(exc), 2)}°`, 'pink');
+  const lv = document.getElementById('qb-lat-v'), gv = document.getElementById('qb-lng-v');
+  if (lv) { lv.textContent = fmt(lat, 2)+'°'; gv.textContent = fmt(lng, 2)+'°'; }
+}
+function enterQibla() {
+  hint.innerHTML = '🕌 Drag the sliders — or <b>click anywhere on the globe</b> — to set your location. The golden arc is the shortest path to Mecca: your Qibla. Watch the real day/night line — it is computed from the actual position of the Sun right now.';
+  dataPanel.innerHTML = `
+    <h3>القبلة · Qibla Finder</h3>
+    <div class="stats" id="qb-stats"></div>
+    <div class="controls-row">
+      <div class="ctl">Lat <input type="range" id="qb-lat" min="-85" max="85" step="0.1"><span class="num" id="qb-lat-v"></span></div>
+      <div class="ctl">Lng <input type="range" id="qb-lng" min="-180" max="180" step="0.1"><span class="num" id="qb-lng-v"></span></div>
+      <div class="ctl">Jump <select id="qb-city"></select></div>
+      <div class="ctl"><button class="pill" id="qb-geo">📍 my location</button></div>
+    </div>`;
+  const sel = document.getElementById('qb-city');
+  sel.innerHTML = '<option value="-1">— city —</option>' + CITIES.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('');
+  const la = document.getElementById('qb-lat'), lo = document.getElementById('qb-lng');
+  la.value = state.qibla.lat; lo.value = state.qibla.lng;
+  la.addEventListener('input', () => { state.qibla.lat = +la.value; buildQibla(); });
+  lo.addEventListener('input', () => { state.qibla.lng = +lo.value; buildQibla(); });
+  sel.addEventListener('change', () => {
+    const i = +sel.value; if (i < 0) return;
+    state.qibla.lat = CITIES[i][1]; state.qibla.lng = CITIES[i][2];
+    la.value = state.qibla.lat; lo.value = state.qibla.lng;
+    buildQibla();
+  });
+  document.getElementById('qb-geo').addEventListener('click', () => {
+    if (!navigator.geolocation) { hint.innerHTML = '⚠ Geolocation not available in this browser.'; return; }
+    navigator.geolocation.getCurrentPosition(p => {
+      state.qibla.lat = +p.coords.latitude.toFixed(3);
+      state.qibla.lng = +p.coords.longitude.toFixed(3);
+      la.value = state.qibla.lat; lo.value = state.qibla.lng;
+      buildQibla();
+    }, () => { hint.innerHTML = '⚠ Location permission denied — click the globe instead.'; });
+  });
+  dataPanel.classList.add('show');
+  buildQibla();
+}
+function qiblaClick(lat, lng) {
+  state.qibla.lat = +lat.toFixed(2); state.qibla.lng = +lng.toFixed(2);
+  const la = document.getElementById('qb-lat'), lo = document.getElementById('qb-lng');
+  if (la) { la.value = state.qibla.lat; lo.value = state.qibla.lng; }
+  buildQibla();
+}
+
+/* ---------- Mode 2 · Spherical Triangle ---------- */
+const TRI_COLORS = [0x4DE8FF, 0xFF5EDB, 0xFFE24D];
+const TRI_NAMES = ['A', 'B', 'C'];
+function buildTriangle() {
+  clearOverlay();
+  const P = state.tri.points;
+  const vs = P.map(p => SM.toCartesian(p.lat, p.lng));
+  P.forEach((p, i) => addMarker(p.lat, p.lng, TRI_COLORS[i], TRI_NAMES[i],
+    { labelColor: '#' + TRI_COLORS[i].toString(16).padStart(6, '0') }));
+  const box = document.getElementById('tri-stats');
+  if (P.length < 3) {
+    if (box) box.innerHTML = `<div class="stat"><div class="v pink">${P.length}/3 points placed — click the globe ✦</div></div>`;
+    return;
+  }
+  const [A, B, C] = vs;
+  const e1 = addArcTube(A, B, TRI_COLORS[0], { radius: 0.022 });
+  const e2 = addArcTube(B, C, TRI_COLORS[1], { radius: 0.022 });
+  const e3 = addArcTube(C, A, TRI_COLORS[2], { radius: 0.022 });
+  if (e1) addTraveler(e1, TRI_COLORS[0], 6, 0, 0.055);
+  if (e2) addTraveler(e2, TRI_COLORS[1], 6, 0.33, 0.055);
+  if (e3) addTraveler(e3, TRI_COLORS[2], 6, 0.66, 0.055);
+  addTriangleFill(A, B, C, 0x8a5cff, 0.16);
+  addAngleSector(A, B, C, TRI_COLORS[0]);
+  addAngleSector(B, C, A, TRI_COLORS[1]);
+  addAngleSector(C, A, B, TRI_COLORS[2]);
+  const sa = SM.arcAngle(B, C), sb = SM.arcAngle(C, A), sc = SM.arcAngle(A, B);
+  const aA = SM.vertexAngle(A, B, C), aB = SM.vertexAngle(B, C, A), aC = SM.vertexAngle(C, A, B);
+  const E = SM.sphericalExcess(aA, aB, aC);
+  if (box) box.innerHTML =
+    stat('Side c (A–B)', `${fmt(SM.toDeg(sc))}° <small>${fmt(sc*KM_R, 0)} km</small>`, 'cyan') +
+    stat('Side a (B–C)', `${fmt(SM.toDeg(sa))}° <small>${fmt(sa*KM_R, 0)} km</small>`, 'cyan') +
+    stat('Side b (C–A)', `${fmt(SM.toDeg(sb))}° <small>${fmt(sb*KM_R, 0)} km</small>`, 'cyan') +
+    stat('∠A', `${fmt(SM.toDeg(aA))}°`) + stat('∠B', `${fmt(SM.toDeg(aB))}°`) + stat('∠C', `${fmt(SM.toDeg(aC))}°`) +
+    stat('Angle sum', `${fmt(SM.toDeg(aA+aB+aC))}° <small>&gt; 180°</small>`, 'pink') +
+    stat('Excess E', `+${fmt(SM.toDeg(E))}°`, 'pink') +
+    stat('Area = E·R²', `${fmt(E*KM_R*KM_R, 0)} <small>km²</small>`, 'pink');
+}
+function enterTriangle() {
+  hint.innerHTML = '🔺 <b>Click the globe</b> to place vertices A, B, C. On a sphere the three angles always sum to <b>more than 180°</b> — the excess <i>is</i> the area. A fourth click starts a new triangle.';
+  dataPanel.innerHTML = `
+    <h3>مثلث كروي · Spherical Triangle</h3>
+    <div class="stats" id="tri-stats"></div>
+    <div class="controls-row">
+      <div class="ctl"><button class="pill" id="tri-clear">clear ✕</button></div>
+      <div class="ctl"><button class="pill blue" id="tri-demo">demo: Cairo · London · Nairobi</button></div>
+    </div>`;
+  document.getElementById('tri-clear').addEventListener('click', () => { state.tri.points = []; buildTriangle(); });
+  document.getElementById('tri-demo').addEventListener('click', () => {
+    state.tri.points = [
+      { lat: 30.0444, lng: 31.2357 }, { lat: 51.5074, lng: -0.1278 }, { lat: -1.2921, lng: 36.8219 }];
+    buildTriangle();
+  });
+  dataPanel.classList.add('show');
+  buildTriangle();
+}
+function triangleClick(lat, lng) {
+  if (state.tri.points.length >= 3) state.tri.points = [];
+  state.tri.points.push({ lat, lng });
+  buildTriangle();
+}
+
+/* ---------- Mode 3 · Great Circle vs Rhumb ---------- */
+function buildPaths() {
+  clearOverlay();
+  const [nA, latA, lngA] = CITIES[state.paths.a];
+  const [nB, latB, lngB] = CITIES[state.paths.b];
+  const A = SM.toCartesian(latA, lngA), B = SM.toCartesian(latB, lngB);
+  addMarker(latA, lngA, 0x4DE8FF, nA, { labelColor: '#bdf2ff' });
+  addMarker(latB, lngB, 0xFFA34D, nB, { labelColor: '#ffe0bd' });
+  const box = document.getElementById('gc-stats');
+  if (state.paths.a === state.paths.b) {
+    if (box) box.innerHTML = `<div class="stat"><div class="v pink">Choose two different cities ✦</div></div>`;
+    miniData = null;
+    return;
+  }
+  addGreatCircleRing(A, B, 0x22D8FF);
+  const gcPts = addArcTube(A, B, 0x22D8FF, { radius: 0.034 });
+  if (gcPts) addTraveler(gcPts, 0x8FF4FF, 7);
+  const rhPts = SM.rhumbPoints(latA, lngA, latB, lngB, 150).map(p => p.multiplyScalar(ALT.arc));
+  if (rhPts.length > 2) {
+    const curve = new THREE.CatmullRomCurve3(rhPts);
+    overlay.add(new THREE.Mesh(new THREE.TubeGeometry(curve, rhPts.length-1, 0.034, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xFF8C2E, transparent: true, opacity: 0.95 })));
+    overlay.add(new THREE.Mesh(new THREE.TubeGeometry(curve, rhPts.length-1, 0.09, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xFF8C2E, transparent: true, opacity: 0.13,
+        depthWrite: false, blending: THREE.AdditiveBlending })));
+    addTraveler(rhPts, 0xFFC98F, 7);
+  }
+  miniData = {
+    gcLL: SM.slerpArc(A, B, 160).map(p => SM.toLatLng(p)),
+    rhLL: SM.rhumbPoints(latA, lngA, latB, lngB, 150).map(p => SM.toLatLng(p)),
+    A: { lat: latA, lng: lngA, name: nA }, B: { lat: latB, lng: lngB, name: nB },
+  };
+  const dGC = SM.haversineDistance(latA, lngA, latB, lngB);
+  const dRH = SM.rhumbDistance(latA, lngA, latB, lngB);
+  const saved = dRH - dGC;
+  const bGC = SM.initialBearing(latA, lngA, latB, lngB);
+  if (box) box.innerHTML =
+    stat('Great circle', `${fmt(dGC, 0)} <small>km</small>`, 'cyan') +
+    stat('Rhumb line', `${fmt(dRH, 0)} <small>km</small>`, 'orange') +
+    stat('Saved by curvature', `${fmt(saved, 0)} <small>km (${fmt(dRH > 0 ? saved/dRH*100 : 0)}%)</small>`, 'pink') +
+    stat('GC initial bearing', `${fmt(bGC)}° <small>${SM.compass(bGC)}</small>`, 'cyan') +
+    stat('Rhumb constant bearing', `${fmt(SM.rhumbBearing(latA, lngA, latB, lngB))}°`, 'orange');
+}
+function enterPaths() {
+  hint.innerHTML = '🌐 The <b style="color:#4DE8FF">cyan</b> arc is the great circle — the true shortest path. The <b style="color:#FFA34D">orange</b> line keeps a constant compass bearing (rhumb line). On a sphere, "straight on the map" is the long way round.';
+  dataPanel.innerHTML = `
+    <h3>دائرة عظمى · Great Circle vs Rhumb Line</h3>
+    <div class="stats" id="gc-stats"></div>
+    <div class="controls-row">
+      <div class="ctl">From <select id="gc-a"></select></div>
+      <div class="ctl">To <select id="gc-b"></select></div>
+    </div>`;
+  const selA = document.getElementById('gc-a'), selB = document.getElementById('gc-b');
+  const opts = CITIES.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('');
+  selA.innerHTML = opts; selB.innerHTML = opts;
+  selA.value = state.paths.a; selB.value = state.paths.b;
+  selA.addEventListener('change', () => { state.paths.a = +selA.value; buildPaths(); });
+  selB.addEventListener('change', () => { state.paths.b = +selB.value; buildPaths(); });
+  dataPanel.classList.add('show');
+  buildPaths();
+}
+
+/* ---------- Mercator mini-map — same math, flat projection ---------- */
+const mini = document.getElementById('miniMap');
+const mg = mini.getContext('2d');
+let miniData = null, miniBack = null, miniBackSrc = null;
+const M_LAT = 80;
+const psiOf = lat => Math.log(Math.tan(Math.PI/4 + SM.toRad(lat)/2));
+const PSI_M = psiOf(M_LAT);
+const mx = lng => (lng + 180)/360 * mini.width;
+const my = lat => (1 - (psiOf(Math.max(-M_LAT, Math.min(M_LAT, lat)))/PSI_M + 1)/2) * mini.height;
+function buildMiniBack() {
+  miniBackSrc = globeUniforms.uDay.value;
+  miniBack = document.createElement('canvas');
+  miniBack.width = mini.width; miniBack.height = mini.height;
+  const g = miniBack.getContext('2d');
+  g.fillStyle = '#04060f'; g.fillRect(0, 0, mini.width, mini.height);
+  const img = miniBackSrc.image;
+  try {
+    if (img && img.width) {
+      // re-project NASA equirectangular imagery into Mercator, row by row
+      for (let y = 0; y < mini.height; y++) {
+        const psi = (1 - 2*y/mini.height) * PSI_M;
+        const lat = SM.toDeg(2*Math.atan(Math.exp(psi)) - Math.PI/2);
+        const sy = (90 - lat)/180 * img.height;
+        g.drawImage(img, 0, sy, img.width, 1, 0, y, mini.width, 1);
+      }
+      g.fillStyle = 'rgba(2,5,18,0.42)';
+      g.fillRect(0, 0, mini.width, mini.height);
+    }
+  } catch (e) { /* keep dark background */ }
+  g.strokeStyle = 'rgba(120,170,255,0.22)'; g.lineWidth = 1;
+  for (let lng = -150; lng <= 150; lng += 30) { g.beginPath(); g.moveTo(mx(lng), 0); g.lineTo(mx(lng), mini.height); g.stroke(); }
+  for (const lat of [-60, -30, 30, 60]) { g.beginPath(); g.moveTo(0, my(lat)); g.lineTo(mini.width, my(lat)); g.stroke(); }
+  g.strokeStyle = 'rgba(0,255,200,0.35)';
+  g.beginPath(); g.moveTo(0, my(0)); g.lineTo(mini.width, my(0)); g.stroke();
+}
+function drawMiniPath(LL, col) {
+  mg.strokeStyle = col; mg.lineWidth = 3; mg.beginPath();
+  let px = null;
+  for (const q of LL) {
+    const x = mx(q.lng), y = my(q.lat);
+    if (px === null || Math.abs(x - px) > mini.width/2) mg.moveTo(x, y); else mg.lineTo(x, y);
+    px = x;
+  }
+  mg.stroke();
+}
+function drawMini(t) {
+  if (!miniBack || miniBackSrc !== globeUniforms.uDay.value) buildMiniBack();
+  mg.clearRect(0, 0, mini.width, mini.height);
+  mg.drawImage(miniBack, 0, 0);
+  drawMiniPath(miniData.gcLL, '#22D8FF');
+  drawMiniPath(miniData.rhLL, '#FF8C2E');
+  const u = (t/7) % 1;   // synced with the 3D travelers
+  for (const [LL, col] of [[miniData.gcLL, '#ccf6ff'], [miniData.rhLL, '#ffe2c2']]) {
+    const q = LL[Math.min(LL.length - 1, Math.floor(u*(LL.length - 1)))];
+    mg.fillStyle = col;
+    mg.beginPath(); mg.arc(mx(q.lng), my(q.lat), 5, 0, 7); mg.fill();
+  }
+  mg.font = '19px "Segoe UI", sans-serif';
+  for (const [P, col] of [[miniData.A, '#4DE8FF'], [miniData.B, '#FFA34D']]) {
+    mg.fillStyle = col;
+    mg.beginPath(); mg.arc(mx(P.lng), my(P.lat), 6, 0, 7); mg.fill();
+    mg.shadowColor = 'rgba(0,0,0,0.9)'; mg.shadowBlur = 5;
+    mg.fillStyle = '#fff';
+    mg.fillText(P.name.split(' ·')[0], Math.min(mx(P.lng) + 10, mini.width - 90), my(P.lat) - 9);
+    mg.shadowBlur = 0;
+  }
+  mg.fillStyle = 'rgba(255,255,255,0.62)';
+  mg.font = '17px "Segoe UI", sans-serif';
+  mg.fillText('Mercator — rhumb line straight · great circle curved', 12, mini.height - 12);
+}
+
+/* ---------- Mode 4 · Aylool ---------- */
+function enterAylool() {
+  clearOverlay();
+  hint.innerHTML = '🌸 Just the Earth, the Moon, the galaxy… and <b style="color:#FFB6D9">her</b>. Click قمر الزمان ✦';
+  dataPanel.classList.remove('show');
+  trail.visible = true; trailInit = false;
+}
+
+const modeEnter = { qibla: enterQibla, triangle: enterTriangle, paths: enterPaths, aylool: enterAylool };
+function setMode(m) {
+  state.mode = m;
+  trail.visible = false;
+  mini.style.display = m === 'paths' ? 'block' : 'none';
+  if (m !== 'paths') miniData = null;
+  instruments.visible = m !== 'aylool';
+  document.getElementById('ayloolCard').classList.remove('show');
+  document.querySelectorAll('#modes button[data-mode]').forEach(b =>
+    b.classList.toggle('active', b.dataset.mode === m));
+  clearOverlay();
+  modeEnter[m]();
+}
+document.querySelectorAll('#modes button[data-mode]').forEach(b =>
+  b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+document.getElementById('rotBtn').addEventListener('click', function () {
+  autoRotate = !autoRotate;
+  this.textContent = autoRotate ? '⏸ spin' : '▶ spin';
+  this.classList.toggle('on', autoRotate);
+});
+document.getElementById('gridBtn').addEventListener('click', function () {
+  graticule.visible = !graticule.visible;
+  this.classList.toggle('on', graticule.visible);
+});
+
+/* ---------------- Globe picking ---------------- */
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2();
+let downPos = null;
+canvas.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', e => {
+  if (!downPos) return;
+  const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+  downPos = null;
+  if (moved > 6) return;
+  mouseNDC.set((e.clientX/window.innerWidth)*2 - 1, -(e.clientY/window.innerHeight)*2 + 1);
+  raycaster.setFromCamera(mouseNDC, camera);
+  if (raycaster.intersectObject(ayloolHit).length) {
+    if (state.mode === 'aylool') document.getElementById('ayloolCard').classList.add('show');
+    return;
+  }
+  if (state.mode !== 'qibla' && state.mode !== 'triangle') return;
+  const hit = raycaster.intersectObject(globeMesh);
+  if (!hit.length) return;
+  const local = earthGroup.worldToLocal(hit[0].point.clone());
+  const { lat, lng } = SM.toLatLng(local);
+  if (state.mode === 'qibla') qiblaClick(lat, lng);
+  else triangleClick(+lat.toFixed(2), +lng.toFixed(2));
+});
+document.getElementById('closeCard').addEventListener('click', () =>
+  document.getElementById('ayloolCard').classList.remove('show'));
+
+/* ================================================================
+   BLOOM — hand-rolled post pipeline (bright-pass → blur → composite)
+   ================================================================ */
+let bloomOn = !isMobile;
+const quadCam = new THREE.Camera();
+const quadScene = new THREE.Scene();
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
+quadScene.add(quad);
+const QUAD_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const brightMat = new THREE.ShaderMaterial({
+  uniforms: { tDiffuse: { value: null }, uThresh: { value: 0.32 } },
+  vertexShader: QUAD_VERT,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uThresh; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      gl_FragColor = vec4(c * smoothstep(uThresh, uThresh + 0.42, l), 1.0);
+    }`,
+  depthTest: false, depthWrite: false });
+const blurMat = new THREE.ShaderMaterial({
+  uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2() } },
+  vertexShader: QUAD_VERT,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uDir; varying vec2 vUv;
+    void main() {
+      vec3 s = texture2D(tDiffuse, vUv).rgb * 0.227027;
+      s += (texture2D(tDiffuse, vUv + uDir*1.3846).rgb + texture2D(tDiffuse, vUv - uDir*1.3846).rgb) * 0.3162162;
+      s += (texture2D(tDiffuse, vUv + uDir*3.2308).rgb + texture2D(tDiffuse, vUv - uDir*3.2308).rgb) * 0.0702703;
+      gl_FragColor = vec4(s, 1.0);
+    }`,
+  depthTest: false, depthWrite: false });
+const compMat = new THREE.ShaderMaterial({
+  uniforms: { tBase: { value: null }, tBloom: { value: null }, uStrength: { value: 1.15 } },
+  vertexShader: QUAD_VERT,
+  fragmentShader: `
+    uniform sampler2D tBase; uniform sampler2D tBloom; uniform float uStrength; varying vec2 vUv;
+    void main() {
+      vec3 base = texture2D(tBase, vUv).rgb;
+      vec3 bloom = texture2D(tBloom, vUv).rgb;
+      vec3 c = base + bloom * uStrength;
+      c = c / (1.0 + c*0.12);   /* soft filmic rolloff */
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+  depthTest: false, depthWrite: false });
+
+let rtScene = null, rtA = null, rtB = null;
+function buildRTs() {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (rtScene) { rtScene.dispose(); rtA.dispose(); rtB.dispose(); }
+  rtScene = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const bw = Math.max(64, size.x >> 1), bh = Math.max(64, size.y >> 1);
+  rtA = new THREE.WebGLRenderTarget(bw, bh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  rtB = new THREE.WebGLRenderTarget(bw, bh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+}
+buildRTs();
+function renderFrame() {
+  if (!bloomOn) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+  renderer.setRenderTarget(rtScene);
+  renderer.render(scene, camera);
+  quad.material = brightMat;
+  brightMat.uniforms.tDiffuse.value = rtScene.texture;
+  renderer.setRenderTarget(rtA);
+  renderer.render(quadScene, quadCam);
+  const bw = rtA.width, bh = rtA.height;
+  for (let i = 0; i < 2; i++) {
+    quad.material = blurMat;
+    blurMat.uniforms.tDiffuse.value = rtA.texture;
+    blurMat.uniforms.uDir.value.set((1.1 + i*0.7)/bw, 0);
+    renderer.setRenderTarget(rtB);
+    renderer.render(quadScene, quadCam);
+    blurMat.uniforms.tDiffuse.value = rtB.texture;
+    blurMat.uniforms.uDir.value.set(0, (1.1 + i*0.7)/bh);
+    renderer.setRenderTarget(rtA);
+    renderer.render(quadScene, quadCam);
+  }
+  quad.material = compMat;
+  compMat.uniforms.tBase.value = rtScene.texture;
+  compMat.uniforms.tBloom.value = rtA.texture;
+  renderer.setRenderTarget(null);
+  renderer.render(quadScene, quadCam);
+}
+document.getElementById('glowBtn').addEventListener('click', function () {
+  bloomOn = !bloomOn;
+  this.classList.toggle('on', bloomOn);
+});
+document.getElementById('glowBtn').classList.toggle('on', bloomOn);
+
+/* ---------------- Sky info readout ---------------- */
+const skyInfo = document.getElementById('skyInfo');
+setInterval(() => {
+  const s = SM.subsolarPoint();
+  const d = new Date();
+  skyInfo.innerHTML =
+    `☀ subsolar ${Math.abs(s.lat).toFixed(2)}°${s.lat >= 0 ? 'N' : 'S'} ${Math.abs(s.lng).toFixed(2)}°${s.lng >= 0 ? 'E' : 'W'}<br>` +
+    `UTC ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')} · real-time terminator`;
+}, 1000);
+
+/* ---------------- Animation loop ---------------- */
+const camDir = new THREE.Vector3(), wp = new THREE.Vector3();
+let frame = 0, slowFrames = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t = clock.elapsedTime;
+  frame++;
+
+  // auto-degrade: if consistently slow, drop bloom
+  if (bloomOn && dt > 0.028) { if (++slowFrames > 150) { bloomOn = false; document.getElementById('glowBtn').classList.remove('on'); } }
+  else if (slowFrames > 0) slowFrames--;
+
+  if (autoRotate) earthGroup.rotation.y += 0.016 * dt;
+  cloudMesh.rotation.y += 0.004 * dt;
+  controls.update();
+
+  // sun stays glued to the real subsolar point as the Earth turns
+  sunWorld.copy(sunLocal).applyAxisAngle(new THREE.Vector3(0,1,0), earthGroup.rotation.y);
+  globeUniforms.uSunDir.value.copy(sunWorld);
+  dirSun.position.copy(sunWorld).multiplyScalar(40);
+  sunSprite.position.copy(sunWorld).multiplyScalar(480);
+  sunFlare.position.copy(sunWorld).multiplyScalar(478);
+  sunFlare.material.rotation = t * 0.02;
+
+  // moon orbit (inclined, slow)
+  moonAngle += dt * 0.045;
+  moon.position.set(Math.cos(moonAngle)*27, Math.sin(moonAngle*0.9)*6, Math.sin(moonAngle)*27);
+  moon.rotation.y = moonAngle + Math.PI;
+
+  // Aylool — drift, breathe, shimmer
+  aylool.position.set(
+    AYLOOL_BASE.x + Math.cos(t*Math.PI/4)*0.3,
+    AYLOOL_BASE.y + Math.sin(t*Math.PI/4*0.7)*0.18,
+    AYLOOL_BASE.z + Math.sin(t*Math.PI/4)*0.3);
+  globeUniforms.uAyloolDir.value.copy(aylool.position).normalize();
+  coronaMesh.scale.setScalar(1.05 + 0.15*Math.sin(t*1.4));
+  coronaMesh.material.opacity = 0.12 + 0.06*Math.sin(t*Math.PI/2);
+  flareSprite.material.opacity = 0.6 + 0.2*Math.sin(t*1.3);
+  flareSprite.material.rotation = t*0.05;
+  ayloolLabel.material.opacity = 0.85 + 0.15*Math.sin(t*0.8);
+
+  // sparkles orbit Aylool
+  const sp = sparkGeo.attributes.position.array;
+  for (let i = 0; i < SPARK_N; i++) {
+    const d = sparkData[i];
+    const a = d.a + t*d.sp;
+    sp[i*3]   = Math.cos(a)*d.r;
+    sp[i*3+1] = Math.sin(a)*d.r*Math.cos(d.incl);
+    sp[i*3+2] = Math.sin(a)*d.r*Math.sin(d.incl);
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+
+  // GPU star twinkle
+  starUniforms.uTime.value = t;
+
+  // shooting stars
+  for (const m of meteors) {
+    m.life += dt;
+    if (m.life < 0) continue;
+    if (m.dur === 0 || m.life > m.dur + (m.next || 4)) { respawnMeteor(m); continue; }
+    const k = Math.min(m.life / m.dur, 1);
+    const fade = Math.sin(Math.min(k, 1) * Math.PI);
+    m.line.material.opacity = k <= 1 ? fade * 0.8 : 0;
+    if (k <= 1) {
+      const head = m.p0.clone().addScaledVector(m.dir, k);
+      const tail = m.p0.clone().addScaledVector(m.dir, Math.max(0, k - 0.06));
+      const a = m.line.geometry.attributes.position.array;
+      a[0] = tail.x; a[1] = tail.y; a[2] = tail.z;
+      a[3] = head.x; a[4] = head.y; a[5] = head.z;
+      m.line.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  // travelers (+ live km counters)
+  for (const tr of travelers) {
+    const u = ((t/tr.period + tr.phase) % 1) * (tr.pts.length - 1);
+    const i = Math.floor(u), f2 = u - i;
+    tr.mesh.position.lerpVectors(tr.pts[i], tr.pts[Math.min(i+1, tr.pts.length-1)], f2);
+    if (tr.live && frame % 5 === 0)
+      updateLiveSprite(tr.live, `${Math.round(u/(tr.pts.length-1)*tr.liveTotal).toLocaleString()} km`);
+  }
+
+  // angle-sector pulse
+  overlay.children.forEach(ch => {
+    if (ch.userData.pulse) ch.material.opacity = 0.6 + 0.3*Math.sin(t*2 + ch.id);
+  });
+
+  // label fading by facing angle (mode overlays + permanent instruments)
+  if (frame % 3 === 0) {
+    camDir.copy(camera.position).normalize();
+    for (const spr of fadeLabels) {
+      spr.getWorldPosition(wp);
+      spr.material.opacity = THREE.MathUtils.clamp((wp.normalize().dot(camDir) - 0.05)/0.25, 0, 1);
+    }
+    for (const spr of permLabels) {
+      spr.getWorldPosition(wp);
+      spr.material.opacity = THREE.MathUtils.clamp((wp.normalize().dot(camDir) - 0.08)/0.25, 0, 1) * 0.85;
+    }
+  }
+
+  // Mercator mini-map
+  if (state.mode === 'paths' && miniData && frame % 2 === 0) drawMini(t);
+
+  // Aylool particle trail
+  if (trail.visible) {
+    if (!trailInit) {
+      for (let i = 0; i < TRAIL_N; i++) trailPos.set([aylool.position.x, aylool.position.y, aylool.position.z], i*3);
+      trailInit = true;
+    }
+    if (frame % 2 === 0) {
+      trailPos.copyWithin(3, 0, (TRAIL_N-1)*3);
+      trailPos[0] = aylool.position.x + (Math.random()-0.5)*0.06;
+      trailPos[1] = aylool.position.y + (Math.random()-0.5)*0.06;
+      trailPos[2] = aylool.position.z;
+      for (let i = 0; i < TRAIL_N; i++) {
+        const a = 1 - i/TRAIL_N;
+        trailCol[i*3] = a; trailCol[i*3+1] = 0.45*a; trailCol[i*3+2] = 0.72*a;
+      }
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.attributes.color.needsUpdate = true;
+    }
+  }
+
+  renderFrame();
+}
+
+/* ---------------- resize / boot ---------------- */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  starUniforms.uScale.value = window.innerHeight * 0.5;
+  buildRTs();
+});
+
+setMode('qibla');
+animate();
+if (loadFill) loadFill.style.width = '8%';
+setTimeout(() => document.getElementById('loading').classList.add('done'), 2100);
+</script>
+</body>
+</html>
